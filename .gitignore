@@ -1,0 +1,8 @@
+node_modules/
+data/
+logs/
+.claude-code-work/
+.update-sha
+.whisper-venv/
+__pycache__/
+*.zip

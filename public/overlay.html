@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>채팅 오버레이</title>
+<!--
+  OBS 브라우저 소스용 채팅창. 배경은 투명합니다.
+  주소 뒤에 옵션을 붙일 수 있어요. 예) http://localhost:3939/overlay?font=22&fade=30&box=1
+    font=글자 크기(px, 기본 20)
+    fade=몇 초 뒤 사라질지 (기본 0 = 안 사라짐)
+    box=1 이면 메시지마다 반투명 검은 배경
+    max=화면에 남길 최대 줄 수 (기본 30)
+-->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@500;700&display=swap" rel="stylesheet">
+<style>
+  :root { --font: 20px; }
+  html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; }
+  body {
+    font-family: "Noto Sans KR", "Malgun Gothic", sans-serif;
+    font-size: var(--font);
+    color: #fff;
+    display: flex; flex-direction: column; justify-content: flex-end;
+  }
+  #list { padding: 8px 12px; display: flex; flex-direction: column; gap: 4px; }
+  .msg {
+    line-height: 1.45;
+    text-shadow: 0 0 3px #000, 0 0 3px #000, 1px 1px 2px #000;
+    animation: pop .25s ease-out;
+    word-break: break-word;
+    transition: opacity .8s;
+  }
+  body.box .msg { background: rgba(12,14,19,.72); padding: 4px 12px; border-radius: 10px; text-shadow: none; width: fit-content; max-width: 100%; box-sizing: border-box; border-left: 3px solid var(--c, #888); }
+  .nick { font-weight: 700; margin-right: 6px; }
+  .streamer .nick::before {
+    content: "BJ"; font-size: .65em; font-weight: 700; background: #FF4D4D; color: #fff;
+    border-radius: 4px; padding: 0 4px; margin-right: 5px; vertical-align: 2px; text-shadow: none;
+  }
+  .gone { opacity: 0; }
+  #label {
+    display: none; align-self: flex-start; align-items: center; gap: 6px; margin: 0 12px 6px; padding: 3px 11px 3px 8px; border-radius: 999px;
+    background: rgba(12,14,19,.75); border: 1px solid rgba(255,255,255,.12); color: #d7dbe4; font-size: .6em; font-weight: 500; letter-spacing: .01em; text-shadow: none;
+  }
+  #label::before { content: ""; width: .6em; height: .6em; border-radius: 50%; background: linear-gradient(135deg, #00d564, #00a3ff); }
+  #label.show { display: inline-flex; }
+  @keyframes pop { from { transform: translateY(8px); opacity: 0; } to { transform: none; opacity: 1; } }
+</style>
+</head>
+<body>
+<div id="label">AI 시청자 채팅 · 실제 시청자가 아니에요</div>
+<div id="list"></div>
+<script>
+  const q = new URLSearchParams(location.search);
+  const fade = Number(q.get("fade") || 0);
+  const max = Number(q.get("max") || 30);
+  document.documentElement.style.setProperty("--font", (Number(q.get("font")) || 20) + "px");
+  if (q.get("box") === "1") document.body.classList.add("box");
+
+  const list = document.getElementById("list");
+  function add(m) {
+    const el = document.createElement("div");
+    el.className = "msg" + (m.kind === "streamer" ? " streamer" : "");
+    const nick = document.createElement("span");
+    nick.className = "nick";
+    nick.style.color = m.color || "#ccc";
+    el.style.setProperty("--c", m.kind === "streamer" ? "#FF4D4D" : (m.color || "#888"));
+    nick.textContent = m.nick;
+    const text = document.createElement("span");
+    text.textContent = m.text;
+    el.append(nick, text);
+    list.append(el);
+    while (list.children.length > max) list.firstChild.remove();
+    if (fade > 0) {
+      setTimeout(() => el.classList.add("gone"), fade * 1000);
+      setTimeout(() => el.remove(), fade * 1000 + 1000);
+    }
+  }
+  function connect() {
+    const es = new EventSource("/events");
+    es.onmessage = (e) => {
+      const ev = JSON.parse(e.data);
+      if (ev.type === "chat") add(ev.msg);
+      else if (ev.type === "history") { list.innerHTML = ""; if (!fade) ev.chat.forEach(add); }
+      else if (ev.type === "clear") list.innerHTML = "";
+      else if (ev.type === "overlay") document.getElementById("label").classList.toggle("show", !!ev.aiLabel);
+    };
+    es.onerror = () => { es.close(); setTimeout(connect, 2000); };
+  }
+  connect();
+</script>
+</body>
+</html>

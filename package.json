@@ -1,0 +1,13 @@
+{
+  "name": "stream-chat-bots",
+  "version": "0.3.0-beta",
+  "private": true,
+  "type": "module",
+  "description": "내 PC에서만 도는 가상 시청자 채팅방 (OBS 오버레이용)",
+  "scripts": {
+    "start": "node server.mjs"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.15.0"
+  }
+}

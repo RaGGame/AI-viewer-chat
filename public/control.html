@@ -1,0 +1,844 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI 시청자 채팅방</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0c0e13; --panel: #151821; --panel2: #1b1f2a; --line: #262b38; --line2: #323848;
+    --text: #eceef4; --muted: #8e96a8; --dim: #5f6779;
+    --accent: #00d564; --accent-ink: #00230f; --accent-soft: rgba(0,213,100,.12);
+    --danger: #ff5a5a; --danger-soft: rgba(255,90,90,.12);
+    --warn: #ffb020; --warn-soft: rgba(255,176,32,.12);
+    --radius: 14px;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--text); font-family: "Noto Sans KR", "Malgun Gothic", sans-serif; font-size: 14px; line-height: 1.5; }
+  a { color: var(--accent); }
+  button { font: inherit; color: var(--text); cursor: pointer; }
+  button:disabled { opacity: .6; cursor: default; }
+
+  /* ---------- 위쪽 바 ---------- */
+  header { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 10px; padding: 12px 20px; background: rgba(12,14,19,.92); backdrop-filter: blur(8px); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  .brand { display: flex; align-items: center; gap: 10px; margin-right: auto; }
+  .logo { width: 34px; height: 34px; border-radius: 10px; background: linear-gradient(135deg, #00d564, #00a3ff); display: grid; place-items: center; font-size: 18px; }
+  .brand h1 { font-size: 16px; margin: 0; font-weight: 800; letter-spacing: -.01em; }
+  .brand small { color: var(--muted); font-size: 11px; display: block; margin-top: -2px; }
+  .pill { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; padding: 5px 11px; border-radius: 999px; background: var(--panel2); border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
+  .pill::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--dim); }
+  .pill.live { color: var(--accent); border-color: rgba(0,213,100,.35); background: var(--accent-soft); }
+  .pill.live::before { background: var(--accent); box-shadow: 0 0 0 3px rgba(0,213,100,.2); }
+  .pill.demo { color: var(--warn); border-color: rgba(255,176,32,.35); background: var(--warn-soft); }
+  .pill.demo::before { background: var(--warn); }
+  .pill.plain::before { display: none; }
+  .iconbtn { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 10px; background: var(--panel2); border: 1px solid var(--line); }
+  .iconbtn:hover { border-color: var(--line2); }
+
+  /* ---------- 알림 줄 ---------- */
+  #error { display: none; margin: 14px 20px 0; padding: 10px 14px; border-radius: 10px; background: var(--danger-soft); border: 1px solid rgba(255,90,90,.35); color: #ffb3b3; }
+  #error.show { display: block; }
+  #error.warn { background: var(--warn-soft); border-color: rgba(255,176,32,.35); color: #ffd58a; }
+  #error button { margin-left: 8px; padding: 2px 10px; border-radius: 8px; border: 1px solid currentColor; background: transparent; color: inherit; }
+
+  /* ---------- 큰 스위치 3개 ---------- */
+  .tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; padding: 16px 20px 0; }
+  .tile { display: flex; align-items: center; gap: 12px; text-align: left; padding: 14px 16px; border-radius: var(--radius); background: var(--panel); border: 1px solid var(--line); transition: border-color .15s, background .15s; }
+  .tile:hover { border-color: var(--line2); }
+  .tile .ic { width: 42px; height: 42px; flex: none; border-radius: 12px; display: grid; place-items: center; font-size: 20px; background: var(--panel2); }
+  .tile b { display: block; font-size: 15px; }
+  .tile span.st { display: block; font-size: 12px; color: var(--muted); }
+  .tile.on { border-color: rgba(0,213,100,.5); background: linear-gradient(180deg, rgba(0,213,100,.10), var(--panel)); }
+  .tile.on .ic { background: var(--accent-soft); }
+  .tile.on span.st { color: var(--accent); }
+  .tile.stop { border-color: rgba(255,90,90,.5); background: linear-gradient(180deg, rgba(255,90,90,.10), var(--panel)); }
+  .tile.stop span.st { color: #ff9a9a; }
+  .interim { color: var(--muted); font-style: italic; min-height: 1.5em; padding: 6px 22px 0; word-break: break-word; font-size: 13px; }
+
+  /* ---------- 본문 ---------- */
+  main { display: grid; grid-template-columns: minmax(320px, 440px) 1fr; gap: 16px; padding: 12px 20px 20px; }
+  .col { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; }
+  .card h2 { display: flex; align-items: center; gap: 8px; font-size: 14px; margin: 0 0 12px; font-weight: 700; }
+  .card h2 .sub { margin-left: auto; font-weight: 400; font-size: 12px; color: var(--muted); }
+  details.card > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 700; }
+  details.card > summary::-webkit-details-marker { display: none; }
+  details.card > summary::after { content: "▾"; margin-left: auto; color: var(--muted); transition: transform .15s; }
+  details.card:not([open]) > summary::after { transform: rotate(-90deg); }
+  details.card[open] > summary { margin-bottom: 12px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .btn { padding: 8px 14px; border-radius: 10px; background: var(--panel2); border: 1px solid var(--line); }
+  .btn:hover { border-color: var(--line2); }
+  .btn.on { background: var(--accent-soft); border-color: rgba(0,213,100,.5); color: var(--accent); }
+  .btn.stop { background: var(--danger-soft); border-color: rgba(255,90,90,.5); color: #ff9a9a; }
+  .btn.primary, button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 700; }
+  .btn.ghost { background: transparent; }
+  label.field { display: block; font-size: 12px; color: var(--muted); margin: 0 0 6px; }
+  input[type=text], input[type=password], input[type=number], select, textarea { font: inherit; width: 100%; background: #0f1218; color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px; outline: none; }
+  input:focus, select:focus, textarea:focus { border-color: rgba(0,213,100,.6); }
+  .hint { color: var(--muted); font-size: 12px; line-height: 1.6; margin-top: 8px; }
+  .gap { height: 12px; }
+  .seg { display: grid; grid-template-columns: repeat(3, 1fr); background: #0f1218; border: 1px solid var(--line); border-radius: 10px; padding: 3px; }
+  .seg button { border: 0; background: transparent; padding: 7px 0; border-radius: 8px; color: var(--muted); }
+  .seg button.picked { background: var(--panel2); color: var(--text); box-shadow: 0 1px 0 var(--line2) inset; }
+  .copy { display: flex; gap: 6px; }
+  .copy code { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: #0f1218; border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px; font-size: 13px; user-select: all; }
+  ol.steps { margin: 10px 0 0; padding-left: 18px; color: var(--muted); font-size: 12px; line-height: 1.8; }
+  .meter { height: 6px; background: #0f1218; border-radius: 3px; margin-top: 8px; overflow: hidden; }
+  .meter div { height: 100%; width: 0%; background: linear-gradient(90deg, var(--accent), #00a3ff); transition: width .1s; }
+  .bots { display: flex; flex-wrap: wrap; gap: 6px; }
+  .bot { display: flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel2); cursor: pointer; user-select: none; font-size: 13px; }
+  .bot:hover { border-color: var(--line2); }
+  .bot.off { opacity: .4; text-decoration: line-through; background: transparent; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; }
+  .scene { white-space: pre-wrap; line-height: 1.6; font-size: 13px; color: var(--text); }
+  #lastFrame { display: none; width: 100%; border-radius: 10px; margin-bottom: 10px; border: 1px solid var(--line); }
+  #blackHint { display: none; margin-top: 10px; padding: 10px 12px; border-radius: 10px; background: var(--warn-soft); color: #ffd58a; font-size: 13px; line-height: 1.7; }
+  #longMem { white-space: pre-wrap; line-height: 1.6; max-height: 240px; overflow: auto; font-size: 13px; background: #0f1218; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+  #longMem:empty { display: none; }
+  #diagOut { white-space: pre-wrap; font-family: inherit; margin: 10px 0 0; line-height: 1.7; font-size: 13px; }
+  #diagOut:empty { display: none; }
+
+  /* ---------- 채팅 미리보기 ---------- */
+  .chatwrap { position: sticky; top: 76px; display: flex; flex-direction: column; height: calc(100vh - 96px); min-height: 420px; padding: 0; overflow: hidden; }
+  .chathead { display: flex; align-items: center; gap: 8px; padding: 14px 16px; border-bottom: 1px solid var(--line); }
+  .chathead b { font-size: 14px; }
+  .chathead .sub { margin-left: auto; font-size: 12px; color: var(--muted); }
+  #chat { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; }
+  .empty { margin: auto; text-align: center; color: var(--dim); font-size: 13px; line-height: 1.8; }
+  .msg { line-height: 1.55; word-break: break-word; padding: 4px 8px; border-radius: 8px; font-size: 14.5px; animation: pop .2s ease-out; }
+  .msg:hover { background: rgba(255,255,255,.03); }
+  .msg .nick { font-weight: 700; margin-right: 6px; }
+  .msg.streamer { background: rgba(255,90,90,.07); }
+  .msg.streamer .nick::before { content: "BJ"; font-size: 10px; background: var(--danger); color: #fff; border-radius: 4px; padding: 1px 5px; margin-right: 5px; vertical-align: 1px; }
+  .msg .time { color: var(--dim); font-size: 11px; margin-right: 6px; }
+  .msg .fb { margin-left: 6px; opacity: 0; transition: opacity .15s; white-space: nowrap; }
+  .msg:hover .fb, .msg .fb.done { opacity: 1; }
+  .msg .fb button { padding: 0 6px; font-size: 12px; line-height: 20px; border-radius: 6px; margin-left: 2px; background: var(--panel2); border: 1px solid var(--line); }
+  .msg .fb button.picked { border-color: var(--accent); background: var(--accent-soft); }
+  @keyframes pop { from { transform: translateY(4px); opacity: 0; } to { transform: none; opacity: 1; } }
+  .sayBox { border-top: 1px solid var(--line); padding: 12px; background: var(--panel); }
+  .sayBox form { display: flex; gap: 8px; }
+  .sayBox form button { white-space: nowrap; flex: none; }
+  .sayBox .hint { margin-top: 6px; }
+
+  /* display:none이면 일부 PC에서 화면 프레임이 안 그려져서(까만 화면) 화면 밖에 숨겨둠 */
+  video { position: fixed; left: -10000px; top: 0; width: 320px; height: 180px; opacity: 0; pointer-events: none; }
+
+  /* ---------- 처음 설정 (단계별) ---------- */
+  #setup { position: fixed; inset: 0; background: rgba(5,6,9,.78); backdrop-filter: blur(4px); display: none; align-items: flex-start; justify-content: center; overflow: auto; padding: 40px 16px; z-index: 20; }
+  #setup.show { display: flex; }
+  #setup .box { background: var(--panel); border: 1px solid var(--line2); border-radius: 18px; padding: 26px; width: 100%; max-width: 580px; box-shadow: 0 30px 80px rgba(0,0,0,.5); }
+  .progress { display: flex; gap: 6px; margin-bottom: 20px; }
+  .progress i { flex: 1; height: 4px; border-radius: 2px; background: var(--line); }
+  .progress i.done { background: var(--accent); }
+  .page { display: none; }
+  .page.show { display: block; animation: pop .2s ease-out; }
+  .page h2 { margin: 0 0 6px; font-size: 21px; font-weight: 800; letter-spacing: -.01em; }
+  .page .lead { color: var(--muted); margin: 0 0 18px; }
+  .page .q { margin-top: 18px; }
+  .page .q > b { display: block; margin-bottom: 8px; }
+  .howto { margin-top: 12px; padding: 12px 14px; border-radius: 12px; background: #0f1218; border: 1px solid var(--line); }
+  .howto ol { margin: 0; padding-left: 18px; line-height: 1.9; color: var(--muted); font-size: 13px; }
+  .vibes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .vibe { text-align: left; padding: 12px 14px; border-radius: 12px; background: #0f1218; border: 1px solid var(--line); }
+  .vibe b { display: block; font-size: 14px; }
+  .vibe span { display: block; font-size: 12px; color: var(--muted); margin-top: 2px; line-height: 1.5; }
+  .vibe.picked { border-color: var(--accent); background: var(--accent-soft); }
+  .check { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border-radius: 12px; background: #0f1218; border: 1px solid var(--line); cursor: pointer; }
+  .check input { margin-top: 4px; accent-color: var(--accent); }
+  .nav { display: flex; gap: 8px; margin-top: 24px; align-items: center; }
+  .nav .spacer { flex: 1; }
+  #setupMsg { margin-top: 12px; min-height: 1.4em; color: #ffb3b3; font-size: 13px; }
+  #setupMsg.ok { color: var(--muted); }
+  .overlayPreview { margin-top: 12px; padding: 14px; border-radius: 12px; background: repeating-conic-gradient(#1a1e27 0% 25%, #14171e 0% 50%) 50% / 20px 20px; font-size: 14px; }
+  .overlayPreview .lbl { display: inline-block; padding: 2px 10px; border-radius: 999px; background: rgba(0,0,0,.65); color: #cfd3dc; font-size: 11px; margin-bottom: 6px; }
+  .overlayPreview .m { text-shadow: 0 0 3px #000, 1px 1px 2px #000; }
+
+  @media (max-width: 900px) {
+    main { grid-template-columns: 1fr; }
+    .chatwrap { position: static; height: 520px; }
+    .tiles { grid-template-columns: 1fr; }
+    .vibes { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <div class="logo">💬</div>
+    <div><h1>AI 시청자 채팅방</h1><small>조종실 · <span id="ver"></span></small></div>
+  </div>
+  <span id="mode" class="pill">연결 중…</span>
+  <span id="cost" class="pill plain">비용 0원</span>
+  <button id="setupBtn" class="iconbtn">⚙ 설정</button>
+</header>
+
+<div id="error"></div>
+
+<div class="tiles">
+  <button class="tile" id="micBtn"><span class="ic">🎤</span><span><b>내 목소리</b><span class="st">눌러서 듣기 시작</span></span></button>
+  <button class="tile" id="screenBtn"><span class="ic">🖥️</span><span><b>방송 화면</b><span class="st">눌러서 보여주기</span></span></button>
+  <button class="tile" id="pauseBtn"><span class="ic">💬</span><span><b>AI 채팅</b><span class="st">채팅 중 · 눌러서 멈추기</span></span></button>
+</div>
+<div class="interim" id="interim"></div>
+
+<main>
+  <section class="col">
+    <div class="card">
+      <h2>📺 오늘 방송</h2>
+      <label class="field" for="topic">오늘 방송 주제</label>
+      <input id="topic" type="text" placeholder="예) 롤 랭크, 공포게임, 저챗">
+      <div class="gap"></div>
+      <label class="field" for="streamerName">내 방송 닉네임</label>
+      <input id="streamerName" type="text" placeholder="봇들이 나를 부를 이름">
+      <div class="gap"></div>
+      <label class="field">채팅 속도</label>
+      <div class="seg" id="activity">
+        <button data-act="quiet">🌙 조용</button>
+        <button data-act="normal">🙂 보통</button>
+        <button data-act="lively">🔥 활발</button>
+      </div>
+      <div class="hint">"조용"으로 두면 비용도 덜 나가요.</div>
+    </div>
+
+    <div class="card">
+      <h2>🎬 OBS에 띄우기</h2>
+      <div class="copy"><code id="obsUrl"></code><button class="btn" id="copyBtn">복사</button></div>
+      <ol class="steps">
+        <li>OBS 소스 목록 <b>+</b> → <b>브라우저</b></li>
+        <li>URL에 위 주소 붙여넣기, 너비 400 · 높이 600</li>
+        <li>확인을 누르면 투명 배경 위에 채팅이 올라와요</li>
+      </ol>
+    </div>
+
+    <div class="card">
+      <h2>🤖 시청자 봇 <span class="sub">눌러서 켜기/끄기</span></h2>
+      <div class="bots" id="bots"></div>
+    </div>
+
+    <details class="card" open>
+      <summary>👀 봇들이 보는 화면</summary>
+      <img id="lastFrame" alt="">
+      <div class="scene" id="scene">아직 화면을 안 봤어요.</div>
+      <div id="blackHint">⚠ 캡처한 화면이 까만색이에요. 이렇게 해보세요.<br>
+        1) 🖥️ 방송 화면을 껐다 켠 뒤, 공유 창에서 <b>"전체 화면"</b> 탭을 골라 공유<br>
+        2) 게임이면 게임 설정에서 <b>창 모드</b> 또는 <b>전체 창 모드</b>로 바꾸기<br>
+        3) 그래도 까마면 크롬 설정 → 시스템 → <b>"가능한 경우 그래픽 가속 사용"</b> 끄고 크롬 다시 시작</div>
+      <div class="hint" id="frameInfo"></div>
+      <div class="gap"></div>
+      <div class="row">
+        <label class="field" for="screenEvery" style="margin:0">화면 보는 간격</label>
+        <select id="screenEvery" style="width:auto">
+          <option value="10">10초마다</option>
+          <option value="20" selected>20초마다</option>
+          <option value="40">40초마다</option>
+        </select>
+      </div>
+    </details>
+
+    <details class="card">
+      <summary>🔊 게임 소리와 말소리</summary>
+      <div class="hint" id="soundInfo" style="margin-top:0">화면을 공유할 때 <b>"시스템 오디오도 공유"</b>를 켜면 봇들이 게임 소리도 들어요.</div>
+      <div class="meter"><div id="soundBar"></div></div>
+      <div class="gap"></div>
+      <div class="row">
+        <button class="btn" id="whisperBtn">🗣 게임/영상 속 말 알아듣기</button>
+        <button class="btn" id="whisperInstallBtn" style="display:none">⬇ 말소리 인식 설치하기 (처음 한 번, 5~15분)</button>
+      </div>
+      <div class="hint" id="whisperInfo"></div>
+    </details>
+
+    <details class="card">
+      <summary>🧠 봇들의 기억 <span class="sub" id="longMemInfo" style="margin-left:6px;font-weight:400;font-size:12px;color:var(--muted)"></span></summary>
+      <div id="longMem"></div>
+      <div class="row" style="margin-top:10px"><button class="btn" id="learnBtn">📚 방송 끝, 오늘 배운 것 저장</button></div>
+      <div class="hint">채팅 미리보기에서 봇 채팅에 마우스를 올리면 👍/👎 가 나와요. 누른 건 다음 방송부터 반영되고, 10분마다 자동으로도 저장해요.</div>
+    </details>
+
+    <details class="card">
+      <summary>🔧 문제가 있을 때</summary>
+      <div class="row"><button class="btn" id="diagBtn">🔧 진단하기</button><button class="btn ghost" id="clearBtn">채팅창 비우기</button></div>
+      <pre id="diagOut"></pre>
+      <div class="hint">진단 결과를 캡처해서 보내주시면 도와드릴 수 있어요.</div>
+    </details>
+  </section>
+
+  <section class="col">
+    <div class="card chatwrap">
+      <div class="chathead"><b>채팅 미리보기</b><span class="sub">OBS에도 이렇게 올라가요</span></div>
+      <div id="chat"><div class="empty" id="chatEmpty">아직 채팅이 없어요.<br>위의 🎤 내 목소리 · 🖥️ 방송 화면을 켜면 봇들이 반응하기 시작해요.</div></div>
+      <div class="sayBox">
+        <form id="sayForm">
+          <input id="sayInput" type="text" placeholder="봇들에게 글로 말 걸기 (예: 훈수왕 너 그럼 직접 해봐)" autocomplete="off">
+          <button class="btn primary" type="submit">보내기</button>
+        </form>
+        <label class="hint" style="display:block"><input type="checkbox" id="showSay" checked style="accent-color:var(--accent)"> 내 메시지도 채팅창에 보이기 (BJ 배지)</label>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div id="setup">
+  <div class="box">
+    <div class="progress"><i></i><i></i><i></i><i></i></div>
+
+    <div class="page" data-page="0">
+      <h2>👋 반가워요!</h2>
+      <p class="lead">혼자 방송해도 채팅창이 살아 있게, 성격이 다른 AI 시청자 7명이 내 목소리와 화면을 보고 채팅을 쳐요. 설정은 1~2분이면 끝나요.</p>
+      <div class="howto">
+        <ol>
+          <li>치지직, SOOP, 유튜브 채팅에는 아무것도 올라가지 않아요. OBS 화면에만 보여요.</li>
+          <li>AI 사용료는 내 Anthropic 계정에서 쓴 만큼 나가요. 한도를 정해둘 수 있어요.</li>
+          <li>모든 설정은 나중에 위쪽 ⚙ 설정에서 바꿀 수 있어요.</li>
+        </ol>
+      </div>
+    </div>
+
+    <div class="page" data-page="1">
+      <h2>🔑 AI 키 넣기</h2>
+      <p class="lead">봇들이 생각하려면 Anthropic API 키가 필요해요.</p>
+      <input id="sKey" type="password" placeholder="sk-ant- 로 시작하는 키를 붙여넣기" autocomplete="off">
+      <div class="hint" id="sKeyHint"></div>
+      <div class="howto">
+        <ol>
+          <li><a href="https://console.anthropic.com" target="_blank" rel="noopener">console.anthropic.com</a> 에서 가입하고 로그인</li>
+          <li>Billing(결제)에서 크레딧 충전 (5달러면 여러 번 방송할 수 있어요)</li>
+          <li>API Keys → Create Key → 만들어진 키를 복사해서 위 칸에 붙여넣기</li>
+        </ol>
+      </div>
+      <div class="hint">🔒 키는 내 PC의 data 폴더에만 저장되고, Anthropic 말고는 어디에도 보내지 않아요. 방송 화면에 보이지 않게 조심하세요.</div>
+    </div>
+
+    <div class="page" data-page="2">
+      <h2>🎙️ 내 방송 맞추기</h2>
+      <p class="lead">봇들이 나를 어떻게 부르고, 어떤 분위기로 채팅할지 정해요.</p>
+      <div class="q">
+        <b>내 방송 닉네임</b>
+        <input id="sName" type="text" placeholder="예) 감자도리">
+      </div>
+      <div class="q">
+        <b>채팅 분위기</b>
+        <div class="vibes" id="sVibes"></div>
+        <input type="hidden" id="sVibe" value="witty">
+        <textarea id="sCustom" placeholder="원하는 채팅 분위기를 문장으로 적어주세요. 예) 리액션은 짧고, 스트리머 실수를 잘 기억했다가 놀린다." style="display:none;margin-top:8px;min-height:80px;resize:vertical"></textarea>
+      </div>
+    </div>
+
+    <div class="page" data-page="3">
+      <h2>🛡️ 안전 설정</h2>
+      <p class="lead">거의 다 됐어요. 기본값 그대로 두셔도 괜찮아요.</p>
+      <div class="q">
+        <b>1시간 비용 한도</b>
+        <div class="row"><input id="sBudget" type="number" min="0" step="500" style="width:150px"> <span>원</span></div>
+        <div class="hint">최근 1시간 비용이 이만큼 되면 채팅을 자동으로 멈춰요. 0이면 한도 없음.</div>
+      </div>
+      <div class="q">
+        <label class="check"><input type="checkbox" id="sLabel" checked><span><b style="display:inline">방송 화면에 "AI 시청자 채팅" 표시하기</b> (추천)<br><span class="hint" style="margin:0">시청자가 진짜 사람 채팅으로 착각하지 않게 해줘요.</span></span></label>
+        <div class="overlayPreview" id="sPreview">
+          <div class="lbl" id="sPreviewLbl">AI 시청자 채팅 · 실제 시청자가 아니에요</div>
+          <div class="m"><b style="color:#7CFC00">ㅋㅋ자판기</b> ㅋㅋㅋㅋ아니</div>
+          <div class="m"><b style="color:#FF69B4">놀리는게낙</b> 아까 안 죽는다며ㅋㅋ</div>
+        </div>
+      </div>
+    </div>
+
+    <div id="setupMsg"></div>
+    <div class="nav">
+      <button class="btn ghost" id="sBack">← 이전</button>
+      <button class="btn ghost" id="sDemo">AI 없이 구경만 하기</button>
+      <span class="spacer"></span>
+      <button class="btn ghost" id="sClose" style="display:none">닫기</button>
+      <button class="btn primary" id="sNext">다음 →</button>
+    </div>
+  </div>
+</div>
+
+<video id="video" autoplay muted playsinline></video>
+<canvas id="canvas" hidden></canvas>
+<canvas id="thumb" width="32" height="18" hidden></canvas>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let status = null;
+let whisperOn = false, lastGameSpeech = "";
+let whisperInstalling = false;
+let setupOpened = false;
+$("obsUrl").textContent = location.origin + "/overlay";
+
+async function post(path, body) {
+  const r = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) });
+  return r.json().catch(() => ({}));
+}
+function setTile(id, cls, text) {
+  $(id).className = "tile" + (cls ? " " + cls : "");
+  $(id).querySelector(".st").textContent = text;
+}
+
+// ---------- 채팅 미리보기 ----------
+function addMsg(m) {
+  const chat = $("chat");
+  const empty = $("chatEmpty");
+  if (empty) empty.remove();
+  const stick = chat.scrollHeight - chat.scrollTop - chat.clientHeight < 40;
+  const el = document.createElement("div");
+  el.className = "msg" + (m.kind === "streamer" ? " streamer" : "");
+  const time = document.createElement("span");
+  time.className = "time";
+  time.textContent = new Date(m.at).toTimeString().slice(0, 5);
+  const nick = document.createElement("span");
+  nick.className = "nick"; nick.style.color = m.color; nick.textContent = m.nick;
+  const text = document.createElement("span"); text.textContent = m.text;
+  el.append(time, nick, text);
+  if (m.kind === "bot") {
+    // 👍/👎 누르면 봇들이 다음 방송부터 참고 (장기 기억)
+    const fb = document.createElement("span");
+    fb.className = "fb";
+    for (const [label, good] of [["👍", true], ["👎", false]]) {
+      const b = document.createElement("button");
+      b.textContent = label;
+      b.title = good ? "이런 채팅 좋아요" : "이런 채팅 별로예요";
+      b.onclick = () => { post("/api/feedback", { id: m.id, good }); fb.classList.add("done"); fb.querySelectorAll("button").forEach((x) => x.classList.remove("picked")); b.classList.add("picked"); };
+      fb.append(b);
+    }
+    el.append(fb);
+  }
+  chat.append(el);
+  while (chat.children.length > 300) chat.firstChild.remove();
+  if (stick) chat.scrollTop = chat.scrollHeight;
+}
+function clearChat() {
+  $("chat").innerHTML = '<div class="empty" id="chatEmpty">채팅창을 비웠어요.</div>';
+}
+
+function renderStatus(s) {
+  status = s;
+  const how = s.backend === "claude-code" ? "구독(Claude Code)" : "AI 연결됨";
+  $("mode").textContent = s.demo ? "데모 모드 · AI 연결 안 됨" : how;
+  $("mode").className = "pill " + (s.demo ? "demo" : "live");
+  $("mode").title = s.demo ? "" : `잡담 ${s.models.chatter} · 대화 ${s.models.reply} · 화면 ${s.models.vision}`;
+  const won = (usd) => Math.round(usd * (s.krwPerUsd || 1400)).toLocaleString() + "원";
+  const lim = s.setup && s.setup.maxKrwPerHour ? ` / 한도 ${s.setup.maxKrwPerHour.toLocaleString()}원` : "";
+  $("cost").textContent = s.backend === "claude-code"
+    ? `구독 사용 중 · ${s.usage.calls}회 호출`
+    : s.demo ? "비용 없음"
+    : `💰 최근 1시간 ${(s.hourKrw || 0).toLocaleString()}원${lim}`;
+  $("cost").title = s.demo ? "" : `이번 실행 전체 약 ${won(s.usage.usd)} (${s.usage.calls}회 호출, 환율 ${s.krwPerUsd}원 기준 대략치)`;
+  $("ver").textContent = "v" + (s.version || "");
+  if (s.needsSetup && !setupOpened) openSetup(true);
+
+  if (document.activeElement !== $("topic")) $("topic").value = s.settings.topic || "";
+  if (document.activeElement !== $("streamerName")) $("streamerName").value = s.settings.streamerName || "";
+  document.querySelectorAll("#activity button").forEach((b) => b.classList.toggle("picked", b.dataset.act === s.settings.activity));
+  if (s.settings.paused) setTile("pauseBtn", "stop", s.budgetPaused ? "비용 한도로 멈춤 · 눌러서 다시 시작" : "멈춤 · 눌러서 다시 시작");
+  else setTile("pauseBtn", "on", "채팅 중 · 눌러서 멈추기");
+
+  $("scene").textContent = s.scene ? s.scene : (s.demo ? "데모 모드에서는 화면 인식을 하지 않아요." : "아직 화면을 안 봤어요. 위의 🖥️ 방송 화면을 눌러주세요.");
+  const w = s.whisper || {};
+  whisperOn = w.status === "starting" || w.status === "ready";
+  $("whisperBtn").textContent = whisperOn ? "🗣 게임 속 말 듣는 중 (눌러서 끄기)" : "🗣 게임/영상 속 말 알아듣기";
+  $("whisperBtn").className = "btn" + (w.status === "ready" ? " on" : w.status === "error" ? " stop" : "");
+  $("whisperInstallBtn").style.display = w.installed ? "none" : "";
+  $("whisperBtn").style.display = w.installed ? "" : "none";
+  $("whisperInfo").textContent = !w.installed
+    ? (whisperInstalling ? "검은 창에서 설치 중이에요. 끝나면 이 자리에 '게임/영상 속 말 알아듣기' 버튼이 나타나요." : "게임 캐릭터나 영상 속 말소리까지 알아들으려면 설치가 필요해요 (약 2~3GB). 없어도 다른 기능은 다 돼요.")
+    : (w.detail || "") + (lastGameSpeech ? ` · 최근: "${lastGameSpeech}"` : "");
+  if (s.sound && audioCtx) $("soundInfo").textContent = "🔊 봇들이 듣는 소리: " + s.sound;
+  if (s.longMem) {
+    $("longMemInfo").textContent = `· ${s.longMem.streams}번째 방송`;
+    $("longMem").textContent = s.longMem.text === "(아직 없음)" ? "" : s.longMem.text;
+    $("longMem").title = `마지막 저장 ${s.longMem.updatedAt ? new Date(s.longMem.updatedAt).toLocaleString() : "아직 없음"}`;
+  }
+  $("frameInfo").textContent = s.frames && s.frames.count ? `화면을 ${s.frames.count}번 받았어요 (마지막 ${new Date(s.frames.at).toTimeString().slice(0, 8)})` : "";
+
+  const err = $("error");
+  err.innerHTML = "";
+  if (s.demo && s.demoReason) {
+    err.className = "show warn";
+    err.append("⚠ " + s.demoReason);
+    const b = document.createElement("button"); b.textContent = "설정 열기"; b.onclick = () => openSetup(false); err.append(b);
+  } else if (s.lastError) {
+    err.className = "show";
+    err.append("⚠ " + s.lastError);
+  } else err.className = "";
+
+  const bots = $("bots"); bots.innerHTML = "";
+  for (const p of s.personas) {
+    const b = document.createElement("div");
+    b.className = "bot" + (s.settings.disabled.includes(p.id) ? " off" : "");
+    const dot = document.createElement("span"); dot.className = "dot"; dot.style.background = p.color;
+    b.append(dot, document.createTextNode(p.nick));
+    b.onclick = () => {
+      const set = new Set(status.settings.disabled);
+      set.has(p.id) ? set.delete(p.id) : set.add(p.id);
+      post("/api/settings", { disabled: [...set] });
+    };
+    bots.append(b);
+  }
+}
+
+function connect() {
+  const es = new EventSource("/events");
+  es.onmessage = (e) => {
+    const ev = JSON.parse(e.data);
+    if (ev.type === "status") renderStatus(ev);
+    else if (ev.type === "chat") addMsg(ev.msg);
+    else if (ev.type === "history") { if (ev.chat.length) { $("chat").innerHTML = ""; ev.chat.forEach(addMsg); } }
+    else if (ev.type === "clear") clearChat();
+    else if (ev.type === "gameSpeech") { lastGameSpeech = ev.text; if (status) renderStatus(status); }
+  };
+  es.onerror = () => { $("mode").textContent = "프로그램 연결 끊김 (검은 창이 켜져 있는지 확인)"; $("mode").className = "pill demo"; es.close(); setTimeout(connect, 2000); };
+}
+connect();
+
+// ---------- 설정 ----------
+$("topic").addEventListener("change", () => post("/api/settings", { topic: $("topic").value }));
+$("streamerName").addEventListener("change", () => post("/api/settings", { streamerName: $("streamerName").value }));
+document.querySelectorAll("#activity button").forEach((b) => { b.onclick = () => post("/api/settings", { activity: b.dataset.act }); });
+$("pauseBtn").onclick = () => post("/api/settings", { paused: !status.settings.paused });
+$("clearBtn").onclick = () => post("/api/clear");
+$("copyBtn").onclick = async () => {
+  try { await navigator.clipboard.writeText($("obsUrl").textContent); $("copyBtn").textContent = "복사됨 ✓"; }
+  catch { $("copyBtn").textContent = "주소를 드래그해서 복사"; }
+  setTimeout(() => ($("copyBtn").textContent = "복사"), 2000);
+};
+$("learnBtn").onclick = async () => {
+  $("learnBtn").disabled = true;
+  $("learnBtn").textContent = "📚 정리하는 중… (30초~1분)";
+  const r = await post("/api/learn");
+  $("learnBtn").textContent = r.ok ? "📚 저장 완료! (다시 누르면 또 정리)" : `📚 저장 못 함: ${r.reason || "오류"}`;
+  $("learnBtn").disabled = false;
+};
+$("whisperBtn").onclick = () => post("/api/whisper", { on: !whisperOn });
+$("whisperInstallBtn").onclick = async () => {
+  const r = await post("/api/install-whisper");
+  if (r.ok) { whisperInstalling = true; $("whisperInstallBtn").textContent = "⬇ 설치 창이 열렸어요 (검은 창을 확인하세요)"; $("whisperInstallBtn").disabled = true; }
+  if (status) renderStatus(status);
+  if (!r.ok) $("whisperInfo").textContent = r.reason || "설치 창을 열지 못했어요. 프로그램 폴더의 install-whisper.bat 을 직접 실행해 주세요.";
+};
+$("diagBtn").onclick = async () => {
+  $("diagBtn").disabled = true;
+  $("diagOut").textContent = "진단 중… (10~30초 걸려요)";
+  const r = await post("/api/diagnose");
+  $("diagOut").textContent = (r.lines || [r.error || "진단 실패"]).join("\n");
+  $("diagBtn").disabled = false;
+};
+$("sayForm").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const text = $("sayInput").value.trim();
+  if (!text) return;
+  post("/api/say", { text, show: $("showSay").checked });
+  $("sayInput").value = "";
+});
+
+// ---------- 처음 설정 / ⚙ 설정 (단계별) ----------
+const VIBE_DESC = {
+  witty: "위트 있는 한 줄과 말장난, 건조하게 툭툭 놀리기",
+  hype: "큰 리액션, 감탄과 ㅋㅋ 폭발, 높은 텐션",
+  tease: "단골처럼 편하게 놀리고 실수는 박제",
+  warm: "따뜻한 응원, 처음 방송하는 분께 추천",
+  custom: "원하는 분위기를 직접 문장으로 쓰기",
+};
+let page = 0, firstRun = false, noLabelWarned = false;
+const PAGES = 4;
+function showPage(n) {
+  page = n;
+  document.querySelectorAll("#setup .page").forEach((p) => p.classList.toggle("show", Number(p.dataset.page) === n));
+  document.querySelectorAll("#setup .progress i").forEach((i, k) => i.classList.toggle("done", k <= n));
+  $("sBack").style.visibility = n > 0 ? "visible" : "hidden";
+  $("sDemo").style.display = firstRun && n <= 1 ? "" : "none";
+  $("sNext").textContent = n === PAGES - 1 ? (firstRun ? "✓ 저장하고 시작" : "✓ 저장") : n === 0 ? "시작하기 →" : "다음 →";
+  $("setupMsg").textContent = ""; $("setupMsg").className = "";
+  if (n === 1) setTimeout(() => $("sKey").focus(), 50);
+  if (n === 2) setTimeout(() => !$("sName").value && $("sName").focus(), 50);
+}
+function pickVibe(k) {
+  $("sVibe").value = k;
+  document.querySelectorAll("#sVibes .vibe").forEach((v) => v.classList.toggle("picked", v.dataset.k === k));
+  $("sCustom").style.display = k === "custom" ? "" : "none";
+}
+function openSetup(first) {
+  setupOpened = true;
+  firstRun = !!first;
+  const st = (status && status.setup) || {};
+  const vibes = (status && status.vibes) || {};
+  $("sVibes").innerHTML = "";
+  for (const [k, label] of Object.entries(vibes)) {
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "vibe"; b.dataset.k = k;
+    const t = document.createElement("b"); t.textContent = label + (k === "witty" ? " (기본)" : "");
+    const d = document.createElement("span"); d.textContent = VIBE_DESC[k] || "";
+    b.append(t, d);
+    b.onclick = () => pickVibe(k);
+    $("sVibes").append(b);
+  }
+  pickVibe(st.vibe || "witty");
+  $("sCustom").value = st.customVibe || "";
+  $("sName").value = st.streamerName || "";
+  $("sKey").value = "";
+  $("sKeyHint").textContent = st.hasKey ? `✓ 저장된 키: ${st.keyHint} (바꿀 때만 새로 붙여넣으세요)` : "";
+  $("sBudget").value = st.maxKrwPerHour ?? 3000;
+  $("sLabel").checked = st.aiLabel !== false;
+  $("sPreviewLbl").style.visibility = $("sLabel").checked ? "visible" : "hidden";
+  $("sClose").style.display = first ? "none" : "";
+  noLabelWarned = false;
+  $("setup").classList.add("show");
+  showPage(first ? 0 : 1);
+}
+function setupError(t) { $("setupMsg").className = ""; $("setupMsg").textContent = "⚠ " + t; }
+$("sLabel").onchange = () => { $("sPreviewLbl").style.visibility = $("sLabel").checked ? "visible" : "hidden"; noLabelWarned = false; };
+$("setupBtn").onclick = () => openSetup(false);
+$("sClose").onclick = () => $("setup").classList.remove("show");
+$("sBack").onclick = () => page > 0 && showPage(page - 1);
+$("sDemo").onclick = async () => { await post("/api/demo"); $("setup").classList.remove("show"); };
+$("sKey").addEventListener("keydown", (e) => { if (e.key === "Enter") $("sNext").click(); });
+$("sName").addEventListener("keydown", (e) => { if (e.key === "Enter") $("sNext").click(); });
+$("sNext").onclick = async () => {
+  const st = (status && status.setup) || {};
+  if (page === 1) {
+    const k = $("sKey").value.trim();
+    if (!k && !st.hasKey && status.backend !== "claude-code") return setupError("API 키를 붙여넣어 주세요. 키가 아직 없으면 'AI 없이 구경만 하기'를 눌러도 돼요.");
+    if (k && !/^sk-ant-/.test(k)) return setupError("API 키는 sk-ant- 로 시작해요. 키 전체를 복사했는지 확인해 주세요.");
+  }
+  if (page === 2) {
+    if (!$("sName").value.trim()) return setupError("방송 닉네임을 적어주세요.");
+    if ($("sVibe").value === "custom" && !$("sCustom").value.trim()) return setupError("원하는 채팅 분위기를 적어주세요.");
+  }
+  if (page < PAGES - 1) return showPage(page + 1);
+  if (!$("sLabel").checked && !noLabelWarned) {
+    noLabelWarned = true;
+    return setupError("AI 표시를 끄면 시청자가 진짜 채팅으로 착각할 수 있어요. 그래도 끄려면 한 번 더 눌러주세요.");
+  }
+  const apiKey = $("sKey").value.trim();
+  $("sNext").disabled = true;
+  $("setupMsg").className = "ok";
+  $("setupMsg").textContent = apiKey ? "키를 확인하는 중… (몇 초 걸려요)" : "저장하는 중…";
+  const r = await post("/api/setup", {
+    apiKey, streamerName: $("sName").value, vibe: $("sVibe").value, customVibe: $("sCustom").value,
+    aiLabel: $("sLabel").checked, maxKrwPerHour: Number($("sBudget").value) || 0,
+  });
+  $("sNext").disabled = false;
+  if (!r.ok) {
+    if (/키/.test(r.reason || "")) showPage(1);
+    return setupError(r.reason || r.error || "저장하지 못했어요");
+  }
+  $("setup").classList.remove("show");
+};
+
+// ---------- 음성 인식 (크롬 내장) ----------
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let rec = null, micOn = false;
+function setMicBtn() {
+  setTile("micBtn", micOn ? "on" : "", micOn ? "듣는 중 · 눌러서 끄기" : "눌러서 듣기 시작");
+}
+$("micBtn").onclick = () => {
+  if (!SR) { $("interim").textContent = "이 브라우저는 음성 인식을 지원하지 않아요. 크롬에서 열어주세요."; return; }
+  micOn = !micOn; setMicBtn();
+  if (micOn) startRec(); else if (rec) rec.stop();
+};
+function startRec() {
+  rec = new SR();
+  rec.lang = "ko-KR";
+  rec.continuous = true;
+  rec.interimResults = true;
+  rec.onresult = (e) => {
+    let interim = "";
+    for (let i = e.resultIndex; i < e.results.length; i++) {
+      const r = e.results[i];
+      if (r.isFinal) {
+        const text = r[0].transcript.trim();
+        if (text) { post("/api/speech", { text }); $("interim").textContent = "🗣 " + text; }
+      } else interim += r[0].transcript;
+    }
+    if (interim) $("interim").textContent = "… " + interim;
+  };
+  rec.onerror = (e) => {
+    if (e.error === "not-allowed" || e.error === "service-not-allowed") {
+      micOn = false; setMicBtn();
+      $("interim").textContent = "마이크 권한이 막혀 있어요. 주소창 왼쪽 자물쇠에서 마이크를 허용해 주세요.";
+    }
+  };
+  rec.onend = () => { if (micOn) setTimeout(startRec, 300); };  // 크롬이 가끔 끊어서 자동 재시작
+  rec.start();
+}
+
+// ---------- 화면 캡처 ----------
+let stream = null, capTimer = null, lastThumb = null, lastSent = 0;
+$("screenBtn").onclick = async () => {
+  if (stream) return stopScreen();
+  try {
+    // 소리도 같이 요청 (공유 창에서 "시스템 오디오도 공유"를 켜야 들어옴)
+    stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 2 }, audio: true, systemAudio: "include" });
+  } catch { return; }
+  $("video").srcObject = stream;
+  $("video").play().catch(() => {});
+  stream.getVideoTracks()[0].addEventListener("ended", stopScreen);
+  setTile("screenBtn", "on", "보는 중 · 눌러서 끄기");
+  setTimeout(capture, 1500);
+  restartCapTimer();
+  startSound();
+};
+$("screenEvery").onchange = () => { if (stream) restartCapTimer(); };
+function restartCapTimer() {
+  clearInterval(capTimer);
+  capTimer = setInterval(capture, Number($("screenEvery").value) * 1000);
+}
+function stopScreen() {
+  clearInterval(capTimer);
+  stopSound();
+  if (stream) stream.getTracks().forEach((t) => t.stop());
+  stream = null;
+  setTile("screenBtn", "", "눌러서 보여주기");
+}
+// ---------- 게임/PC 소리 (크기만 분석, 녹음하거나 서버로 소리를 보내지 않음) ----------
+let audioCtx = null, soundTimer = null, summaryTimer = null;
+const snd = { baseline: -50, levels: [], lastSpike: 0 };
+function startSound() {
+  const tracks = stream ? stream.getAudioTracks() : [];
+  if (!tracks.length) {
+    $("soundInfo").textContent = "🔇 게임 소리는 안 듣는 중 (화면 공유할 때 '시스템 오디오도 공유'를 켜면 들어요)";
+    return;
+  }
+  audioCtx = new AudioContext();
+  const src = audioCtx.createMediaStreamSource(new MediaStream(tracks));
+  const an = audioCtx.createAnalyser();
+  an.fftSize = 2048;
+  src.connect(an); // 스피커로는 연결하지 않음 (소리 두 번 나는 것 방지)
+  startChunker(src);
+  const buf = new Float32Array(an.fftSize);
+  soundTimer = setInterval(() => {
+    an.getFloatTimeDomainData(buf);
+    let sum = 0;
+    for (const x of buf) sum += x * x;
+    const db = 20 * Math.log10(Math.sqrt(sum / buf.length) + 1e-8);
+    snd.levels.push(db);
+    $("soundBar").style.width = Math.max(0, Math.min(100, (db + 60) * 1.8)) + "%";
+    // 평소 소리 크기보다 확 커지면 "갑자기 큰 소리" 이벤트
+    if (db > -28 && db > snd.baseline + 14 && Date.now() - snd.lastSpike > 8000) {
+      snd.lastSpike = Date.now();
+      post("/api/sound", { event: "spike", db: Math.round(db) });
+    }
+    snd.baseline = snd.baseline * 0.98 + db * 0.02;
+  }, 100);
+  // 5초마다 소리 분위기 요약
+  summaryTimer = setInterval(() => {
+    const l = snd.levels.splice(0);
+    if (!l.length) return;
+    const avg = l.reduce((a, b) => a + b, 0) / l.length;
+    const loudShare = l.filter((d) => d > -35).length / l.length;
+    const silentShare = l.filter((d) => d < -55).length / l.length;
+    post("/api/sound", { event: "summary", avg: Math.round(avg), loudShare, silentShare });
+  }, 5000);
+  $("soundInfo").textContent = "🔊 게임/PC 소리 크기를 듣는 중";
+}
+// 게임 소리를 몇 초씩 잘라서 받아쓰기로 보냄 (말소리 같은 게 있을 때만, 받아쓰기 켰을 때만)
+function startChunker(src) {
+  const rate = audioCtx.sampleRate;
+  const proc = audioCtx.createScriptProcessor(4096, 1, 1);
+  const mute = audioCtx.createGain();
+  mute.gain.value = 0;
+  src.connect(proc); proc.connect(mute); mute.connect(audioCtx.destination);
+  let parts = [], len = 0, loudBlocks = 0, quietTail = 0;
+  proc.onaudioprocess = (e) => {
+    if (!whisperOn || (status && status.whisper && status.whisper.status !== "ready")) { parts = []; len = 0; loudBlocks = 0; return; }
+    const d = new Float32Array(e.inputBuffer.getChannelData(0));
+    let sum = 0;
+    for (const x of d) sum += x * x;
+    const db = 20 * Math.log10(Math.sqrt(sum / d.length) + 1e-8);
+    if (db > -45) { loudBlocks++; quietTail = 0; } else quietTail += d.length;
+    parts.push(d); len += d.length;
+    const sec = len / rate;
+    // 7초가 차거나, 2초 이상 말한 뒤 0.6초 조용해지면 보냄
+    if (sec >= 7 || (sec >= 2 && quietTail / rate >= 0.6)) {
+      if (loudBlocks >= 3) sendChunk(parts, len, rate);
+      parts = []; len = 0; loudBlocks = 0; quietTail = 0;
+    } else if (sec >= 1.5 && loudBlocks === 0) {
+      parts = []; len = 0; quietTail = 0;   // 계속 조용하면 버림
+    }
+  };
+}
+function sendChunk(parts, len, rate) {
+  const all = new Float32Array(len);
+  let o = 0;
+  for (const p of parts) { all.set(p, o); o += p.length; }
+  const ratio = rate / 16000;
+  const outLen = Math.floor(len / ratio);
+  const pcm = new Int16Array(outLen);
+  for (let i = 0; i < outLen; i++) {
+    const a = Math.floor(i * ratio), b = Math.min(len, Math.floor((i + 1) * ratio));
+    let s = 0;
+    for (let j = a; j < b; j++) s += all[j];
+    const v = Math.max(-1, Math.min(1, s / Math.max(1, b - a)));
+    pcm[i] = v * 32767;
+  }
+  fetch("/api/game-audio", { method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: pcm.buffer }).catch(() => {});
+}
+function stopSound() {
+  clearInterval(soundTimer); clearInterval(summaryTimer);
+  if (audioCtx) audioCtx.close();
+  audioCtx = null;
+  $("soundInfo").textContent = "화면을 공유할 때 '시스템 오디오도 공유'를 켜면 봇들이 게임 소리도 들어요.";
+  $("soundBar").style.width = "0%";
+}
+
+// 화면 한 장 가져오기: 먼저 ImageCapture로 직접 뽑고, 까맣게 나오면 video 요소에서 다시 시도
+async function grabFrames() {
+  const out = [];
+  const track = stream && stream.getVideoTracks()[0];
+  if (track && window.ImageCapture) {
+    try {
+      const bmp = await new ImageCapture(track).grabFrame();
+      out.push({ src: bmp, w: bmp.width, h: bmp.height });
+    } catch {}
+  }
+  const v = $("video");
+  if (v.videoWidth) out.push({ src: v, w: v.videoWidth, h: v.videoHeight });
+  return out;
+}
+function brightness(px) {
+  let sum = 0;
+  for (let i = 0; i < px.length; i += 4) sum += px[i] + px[i + 1] + px[i + 2];
+  return sum / (px.length / 4 * 3);
+}
+let capturing = false;
+async function capture() {
+  if (!stream || capturing) return;
+  capturing = true;
+  try { await doCapture(); } finally { capturing = false; }
+}
+async function doCapture() {
+  const t = $("thumb").getContext("2d", { willReadFrequently: true });
+  let frame = null, px = null;
+  for (const f of await grabFrames()) {
+    t.clearRect(0, 0, 32, 18);
+    t.drawImage(f.src, 0, 0, 32, 18);
+    px = t.getImageData(0, 0, 32, 18).data;
+    frame = f;
+    if (brightness(px) >= 8) break;  // 까맣지 않으면 이걸로 사용
+  }
+  if (!frame) return;
+  const black = brightness(px) < 8;
+  // 화면이 거의 안 바뀌었으면 건너뛰어서 비용 절약 (단, 1분에 한 번은 보냄)
+  if (lastThumb && Date.now() - lastSent < 60000) {
+    let diff = 0;
+    for (let i = 0; i < px.length; i += 4) diff += Math.abs(px[i] - lastThumb[i]) + Math.abs(px[i + 1] - lastThumb[i + 1]) + Math.abs(px[i + 2] - lastThumb[i + 2]);
+    if (diff / (32 * 18 * 3) < 4) return;
+  }
+  lastThumb = px; lastSent = Date.now();
+  const scale = Math.min(1, 1280 / frame.w);
+  const c = $("canvas");
+  c.width = Math.round(frame.w * scale); c.height = Math.round(frame.h * scale);
+  c.getContext("2d").drawImage(frame.src, 0, 0, c.width, c.height);
+  $("blackHint").style.display = black ? "block" : "none";
+  const dataUrl = c.toDataURL("image/jpeg", 0.7);
+  $("lastFrame").src = dataUrl;
+  $("lastFrame").style.display = "block";
+  $("scene").textContent = "화면을 보는 중…";
+  post("/api/frame", { image: dataUrl });
+}
+</script>
+</body>
+</html>
