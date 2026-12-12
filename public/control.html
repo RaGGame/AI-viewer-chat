@@ -419,7 +419,7 @@ function renderStatus(s) {
   const how = s.backend === "claude-code" ? "구독(Claude Code)" : "AI 연결됨";
   $("mode").textContent = s.demo ? "데모 모드 · AI 연결 안 됨" : how;
   $("mode").className = "pill " + (s.demo ? "demo" : "live");
-  $("mode").title = s.demo ? "" : `잡담 ${s.models.chatter} · 대화 ${s.models.reply} · 화면 ${s.models.vision}`;
+  $("mode").title = s.demo ? "" : `잡담 ${s.models.chatter} · 대화 ${s.models.reply} · 화면 ${s.models.vision} · 메모 ${s.models.memo}`;
   const won = (usd) => Math.round(usd * (s.krwPerUsd || 1400)).toLocaleString() + "원";
   const lim = s.setup && s.setup.maxKrwPerHour ? ` / 한도 ${s.setup.maxKrwPerHour.toLocaleString()}원` : "";
   $("cost").textContent = s.backend === "claude-code"
