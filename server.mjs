@@ -167,6 +167,8 @@ const MODELS = {
   chatter: config.chatterModel || "claude-haiku-5-5",
   reply: config.replyModel || "claude-sonnet-5-5",
   vision: config.visionModel || "claude-haiku-5-5",
+  // 방송 메모는 2분 반에 한 번만 쓰니까 똑똑한 모델을 써도 비용이 적음
+  memo: config.memoModel || "claude-sonnet-5-5",
 };
 
 // 대략적인 단가 (USD / 100만 토큰). 비용 표시용 추정치입니다.
@@ -324,7 +326,8 @@ function buildSystemPrompt() {
 - 기억한다: "방송 메모"에 있는 아까의 실수, 큰소리, 밈, 스트리머가 말한 목표를 다시 꺼내 쓴다(콜백). 이게 제일 웃기다.
 - 스트리머에게 말 걸기: 대답하고 싶어지는 질문, 도발, 내기 제안("이번 판 지면 노래 ㄱ?")을 가끔 던진다. 단, 스트리머가 대답할 틈 없이 질문을 쏟아내지는 않는다.
 - 스트리머가 대답하면 그 대답에 꼭 반응한다. 질문한 캐릭터가 먼저 "오 그렇구나", "ㅋㅋ 그게 뭐임" 식으로 받는다.
-- 다양하다: 한 번에 같은 캐릭터가 두 번 이상 말하지 않는다(필요할 때만). 자기가 최근에 한 말과 비슷한 말을 또 하지 않는다. 다른 캐릭터가 이미 한 반응을 따라 하지 않는다.
+- 다양하다: 한 번에 같은 캐릭터가 두 번 이상 말하지 않는다(필요할 때만). 자기가 최근에 한 말과 비슷한 말을 또 하지 않는다(ㅋ 개수만 바꾸거나 단어 하나만 바꾼 것도 같은 말이다). 다른 캐릭터가 이미 한 반응을 따라 하지 않는다. 단, 큰 사건 직후 여러 명이 "?", "ㅋㅋㅋ", "ㄷㄷ"처럼 짧게 우르르 반응하는 건 괜찮다.
+- 캐릭터가 일관된다: 각 캐릭터는 방송 메모의 [캐릭터 상태]와 자기 최근 발언을 이어간다. 아까 한 주장, 내기, 예측을 기억하고, 맞으면 우쭐하고 틀리면 핑계를 댄다. 갑자기 성격이나 입장이 바뀌지 않는다.
 - 분위기를 읽는다: 큰 사건 직후엔 짧은 반응이 여러 개 빠르게, 잔잔할 땐 1~2개만 천천히. 할 말이 없으면 빈 배열도 괜찮다.
 
 # 나쁜 예 → 좋은 예
@@ -387,7 +390,7 @@ function soundText() {
 function botRecentLines(enabled) {
   return enabled
     .map((p) => {
-      const mine = state.chat.filter((m) => m.botId === p.id).slice(-4).map((m) => m.text);
+      const mine = state.chat.filter((m) => m.botId === p.id).slice(-8).map((m) => m.text);
       return `- ${p.nick}: ${mine.length ? mine.join(" / ") : "(아직 말 안 함)"}`;
     })
     .join("\n");
@@ -595,9 +598,10 @@ async function updateMemo() {
       .map((m) => `${m.kind === "streamer" ? "[스트리머] " : ""}${m.nick}: ${m.text}`)
       .join("\n");
     const speech = state.speech.filter((x) => x.at > state.memoAt).slice(-40).map((x) => x.text).join("\n");
+    const flow = state.sceneHistory.filter((h) => h.at > state.memoAt).map((h) => h.text).join("\n");
     const text = await callModel({
-      model: MODELS.chatter,
-      system: "너는 인터넷 방송의 흐름을 기록하는 메모 담당이다. 시청자 캐릭터들이 나중에 콜백으로 써먹을 수 있게 핵심만 짧게 정리한다. 한국어.",
+      model: MODELS.memo,
+      system: "너는 인터넷 방송의 흐름을 기록하는 메모 담당이다. 시청자 캐릭터들이 나중에 콜백으로 써먹을 수 있게 핵심만 짧게 정리한다. 특히 스트리머가 한 약속, 큰소리, 실수와 각 시청자 캐릭터의 주장, 내기, 예측은 나중에 놀릴 거리라서 구체적으로(누가, 뭐라고) 남긴다. 한국어.",
       content: `# 기존 메모
 ${state.memo || "(없음)"}
 
@@ -607,19 +611,23 @@ ${speech || "(없음)"}
 # 그 뒤 채팅
 ${chat || "(없음)"}
 
+# 그 사이 화면 흐름
+${flow || "(없음)"}
+
 # 현재 화면
 ${state.scene || "(없음)"}
 
-기존 메모에 새 내용을 합쳐서 업데이트된 메모를 써라. 600자 이내, 아래 항목별로 짧은 줄글/목록:
-[방송 흐름] 지금까지 무슨 일이 있었는지 시간순 핵심
-[스트리머] 스트리머가 말한 자기 정보, 목표, 큰소리, 약속, 말버릇
+기존 메모에 새 내용을 합쳐서 업데이트된 메모를 써라. 900자 이내, 아래 항목별로 짧은 줄글/목록:
+[방송 흐름] 지금까지 무슨 일이 있었는지 시간순 핵심. 오래된 일은 한 줄로 줄이되, 큰 사건(죽음, 승리, 대형 실수)은 지우지 말 것
+[스트리머] 스트리머가 말한 자기 정보, 목표, 큰소리, 약속, 말버릇. 가능하면 그 말을 짧게 그대로
 [밈/콜백] 반복해서 써먹을 만한 웃긴 순간, 실수, 별명, 내기
+[캐릭터 상태] 시청자 캐릭터별로 지금 입장과 기분, 했던 주장/예측/내기와 그게 맞았는지 (예: 훈수왕고인물: 오른쪽 가라 했다가 틀려서 패치 탓 중)
 [시청자 관계] 캐릭터끼리 생긴 티키타카, 이미 답해진 질문
-오래되고 덜 중요한 것은 지워라. 메모만 출력하라.`,
+덜 중요한 것부터 지워라. 메모만 출력하라.`,
       maxTokens: 3000,
     });
     if (text && text.trim()) {
-      state.memo = text.trim().slice(0, 1200);
+      state.memo = text.trim().slice(0, 1800);
       state.memoAt = Date.now();
       state.memoChatId = lastId;
       pushStatus();
@@ -827,16 +835,56 @@ async function callClaudeCode({ model, system, content, format }) {
 }
 
 // ---------- 채팅 생성 ----------
+// ---------- 비슷한 말 거르기 ----------
+// "ㅋㅋㅋㅋ"와 "ㅋㅋㅋㅋㅋ", "아 진짜ㅋㅋ"와 "아진짜ㅋㅋㅋ"처럼 글자만 살짝 다른 말을 같은 말로 봅니다.
+function normChat(text) {
+  return String(text)
+    .toLowerCase()
+    .replace(/[\s.,!~^…·'"`]+/g, "")
+    .replace(/(.)\1+/g, "$1");
+}
+function bigrams(s) {
+  const out = new Set();
+  for (let i = 0; i < s.length - 1; i++) out.add(s.slice(i, i + 2));
+  return out;
+}
+function similar(a, b) {
+  if (a === b) return true;
+  if (a.length < 5 || b.length < 5) return false;
+  const A = bigrams(a);
+  const B = bigrams(b);
+  let common = 0;
+  for (const g of A) if (B.has(g)) common++;
+  return (2 * common) / (A.size + B.size) >= 0.75;
+}
+// 짧은 리액션(?, ㅋ, ㄷㄷ, 1, ㅇㅇ 등)은 여러 명이 같이 쳐도 자연스러워서, 같은 사람이 반복할 때만 막습니다.
+function isRepeat(botId, text, recent) {
+  const n = normChat(text);
+  if (!n) return true;
+  const short = n.length <= 2;
+  return recent.some((r) => (short ? r.botId === botId && r.n === n : similar(n, r.n)));
+}
+
 function scheduleMessages(list) {
   let t = 0;
-  const seen = new Set(state.chat.slice(-15).map((c) => c.text));
+  const recent = state.chat
+    .filter((c) => c.kind === "bot")
+    .slice(-30)
+    .map((c) => ({ botId: c.botId, n: normChat(c.text) }));
+  // 같은 봇이 오래전에 한 말도 다시 하지 않게 (봇마다 최근 12줄)
+  for (const p of personas) {
+    state.chat
+      .filter((c) => c.botId === p.id)
+      .slice(-12)
+      .forEach((c) => recent.push({ botId: p.id, n: normChat(c.text) }));
+  }
   for (const m of list) {
     const p = personaById[m.bot_id];
     if (!p || state.settings.disabled.includes(p.id)) continue;
     const text = String(m.text || "").trim().slice(0, 120);
     if (!text) continue;
-    if (seen.has(text)) continue;
-    seen.add(text);
+    if (isRepeat(p.id, text, recent)) continue;
+    recent.push({ botId: p.id, n: normChat(text) });
     t += Math.min(Math.max(Number(m.delay_ms) || 800, 300), 5000);
     setTimeout(() => addChat({ nick: p.nick, color: p.color, botId: p.id, text }), t);
   }

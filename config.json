@@ -4,6 +4,7 @@
   "chatterModel": "claude-haiku-5-5",
   "replyModel": "claude-sonnet-5-5",
   "visionModel": "claude-haiku-5-5",
+  "memoModel": "claude-sonnet-5-5",
   "krwPerUsd": 1400,
   "whisper": {
     "model": "small",
